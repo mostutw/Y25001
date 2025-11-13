@@ -1,0 +1,117 @@
+services:
+  # Elasticsearch
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ports:
+      - "9200:9200"
+    networks:
+      - monitoring
+
+  # Kibana
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.0
+    environment:
+      ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"
+    ports:
+      - "5601:5601"
+    networks:
+      - monitoring
+    depends_on:
+      - elasticsearch
+
+  # Filebeat
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.0
+    volumes:
+      - D:/Project/Y25001/filebeat.yml:/usr/share/filebeat/filebeat.yml
+      - D:/Project/Y25001/logs:/usr/share/filebeat/logs
+    networks:
+      - monitoring
+    depends_on:
+      - elasticsearch
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - D:/Project/Y25001/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    networks:
+      - monitoring
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    networks:
+      - monitoring
+    depends_on:
+      - prometheus
+
+  # Zabbix DB
+  zabbix-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: "zabbix"
+      MYSQL_DATABASE: "zabbix"
+      MYSQL_USER: "zabbix"
+      MYSQL_PASSWORD: "zabbix"
+    networks:
+      - monitoring
+
+  # Zabbix Server
+  zabbix-server:
+    image: zabbix/zabbix-server-mysql:alpine-6.0-latest
+    environment:
+      DB_SERVER_HOST: "zabbix-db"
+      MYSQL_USER: "zabbix"
+      MYSQL_PASSWORD: "zabbix"
+    ports:
+      - "10051:10051"
+    networks:
+      - monitoring
+    depends_on:
+      - zabbix-db
+
+  # Zabbix Web
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-mysql:alpine-6.0-latest
+    environment:
+      DB_SERVER_HOST: "zabbix-db"
+      MYSQL_USER: "zabbix"
+      MYSQL_PASSWORD: "zabbix"
+      ZBX_SERVER_HOST: "zabbix-server"
+    ports:
+      - "8080:8080"
+    networks:
+      - monitoring
+    depends_on:
+      - zabbix-server
+
+  # Zabbix Agent
+  zabbix-agent:
+    image: zabbix/zabbix-agent:alpine-6.0-latest
+    environment:
+      ZBX_SERVER_HOST: "zabbix-server"
+    networks:
+      - monitoring
+    depends_on:
+      - zabbix-server
+
+  # Ansible (CLI container)
+  ansible:
+    image: cytopia/ansible:latest
+    volumes:
+      - D:/Project/Y25001/playbooks:/playbooks
+    networks:
+      - monitoring
+    entrypoint: /bin/sh
+
+networks:
+  monitoring:
+    driver: bridge
